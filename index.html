@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="remotex — agentless remote task runner for Linux (SSH) and Windows (WinRM). Nothing installed on targets.">
+<title>remotex — Agentless Remote Task Runner</title>
+<link rel="preload" as="style" href="styles.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="index.html">remotex</a>
+    <nav class="nav">
+      <a href="usage.html">Usage</a>
+      <a href="secrets.html">Secrets</a>
+      <a href="ui.html">Web UI</a>
+      <a href="architecture.html">Architecture</a>
+      <a href="examples.html">Examples</a>
+      <a class="nav-github" href="https://github.com" target="_blank" rel="noopener">GitHub <span>→</span></a>
+    </nav>
+    <button class="nav-toggle" aria-label="Toggle menu">☰</button>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="container hero-inner">
+      <div class="hero-badge">Agentless • No target dependencies</div>
+      <h1>Run remote tasks from your terminal. Nothing installed on targets.</h1>
+      <p class="hero-lead">remotex connects to Linux over SSH and Windows over WinRM, executes commands, transfers files, and reports per-host results — with no agent, no Python, and no runtime on the target machines.</p>
+      <div class="hero-actions">
+        <a href="usage.html" class="btn btn-primary">Get Started</a>
+        <a href="ui.html" class="btn btn-outline">Web UI Guide</a>
+      </div>
+      <div class="hero-code">
+<pre><code class="bash">remotex exec --host linux01 --user root \
+  --key-file ~/.ssh/id_ed25519 --command "uptime"
+
+remotex exec --host win01 --user Administrator \
+  --transport winrm --password '...' --command "Get-ComputerInfo"</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <section class="features" id="features">
+    <div class="container">
+      <h2 class="section-title">What remotex does</h2>
+      <div class="feature-grid">
+        <div class="feature-card">
+          <h3>🖥️ Linux over SSH</h3>
+          <p>Connects via the system <code>ssh</code> client, key-based auth only. No <code>libssh2</code>, no C dependencies, no <code>russh</code> complexity.</p>
+        </div>
+        <div class="feature-card">
+          <h3>🪟 Windows over WinRM</h3>
+          <p>Uses <code>winrm-rs</code> over HTTP/HTTPS (5985/5986). PowerShell runs on the Windows target — already shipped with the OS.</p>
+        </div>
+        <div class="feature-card">
+          <h3>📁 File put &amp; fetch</h3>
+          <p>Copy files to or from remote hosts. Sources can be local paths or cloud storage: Azure Blob, Azure File Share, AWS S3, or presigned HTTPS URLs.</p>
+        </div>
+        <div class="feature-card">
+          <h3>🔐 Encrypted credentials</h3>
+          <p>VM passwords and private keys are stored AES-256-GCM encrypted in SQLite (<code>REMOTEX_MASTER_KEY</code>). Plaintext never touches disk.</p>
+        </div>
+        <div class="feature-card">
+          <h3>🌐 Web UI</h3>
+          <p>Manage inventory, credentials, scripts, and task runs from a browser at <code>remotex server</code>.</p>
+        </div>
+        <div class="feature-card">
+          <h3>🧪 Built-in tasks</h3>
+          <p>Ping (online status), disk usage, and OS/VM config details — available for both Linux and Windows out of the box.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="quickstart" id="quickstart">
+    <div class="container">
+      <h2 class="section-title">Quick start</h2>
+      <div class="steps">
+        <div class="step">
+          <div class="step-num">1</div>
+          <div>
+            <h4>Build</h4>
+            <code class="inline">cargo build</code>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">2</div>
+          <div>
+            <h4>Run a command on Linux</h4>
+            <pre><code class="bash">./target/debug/remotex exec \
+  --host linux01 --user root \
+  --key-file ~/.ssh/id_ed25519 \
+  --command "uptime"</code></pre>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">3</div>
+          <div>
+            <h4>Run a command on Windows</h4>
+            <pre><code class="bash">./target/debug/remotex exec \
+  --host win01 --user Administrator \
+  --transport winrm --password '...' \
+  --command "Get-ComputerInfo"</code></pre>
+          </div>
+        </div>
+        <div class="step">
+          <div class="step-num">4</div>
+          <div>
+            <h4>Or start the web UI</h4>
+            <pre><code class="bash">export REMOTEX_MASTER_KEY=$(openssl rand -base64 32)
+cargo run -- server</code></pre>
+            <p class="step-hint">Open <code>http://127.0.0.1:3000/</code></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta">
+    <div class="container cta-inner">
+      <h2>Ready to run remote tasks?</h2>
+      <p>Clone the repo, build, and connect to your first host in under a minute. Nothing to install on the targets.</p>
+      <a href="usage.html" class="btn btn-primary">Read the usage guide</a>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <p>&copy; 2026 remotex. MIT License.</p>
+    <p class="footer-note">Agentless remote task runner — SSH (Linux) &bull; WinRM (Windows)</p>
+  </div>
+</footer>
+
+<script>
+  const toggle = document.querySelector('.nav-toggle');
+  const nav = document.querySelector('.nav');
+  if (toggle && nav) {
+    toggle.addEventListener('click', () => {
+      const open = nav.style.display === 'flex';
+      nav.style.display = open ? 'none' : 'flex';
+      if (!open) nav.style.flexDirection = 'column';
+    });
+  }
+</script>
+
+</body>
+</html>
