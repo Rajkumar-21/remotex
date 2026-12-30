@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="remotex examples — inventory YAML, CLI commands, cloud storage URIs, secrets walkthrough">
+<title>Examples — remotex</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="site-header">
+  <div class="container header-inner">
+    <a class="brand" href="index.html">remotex</a>
+    <nav class="nav">
+      <a href="index.html">Overview</a>
+      <a href="usage.html">Usage</a>
+      <a href="secrets.html">Secrets</a>
+      <a href="ui.html">Web UI</a>
+      <a href="architecture.html">Architecture</a>
+      <a href="examples.html" style="color:var(--fg); background:var(--card)">Examples</a>
+    </nav>
+    <button class="nav-toggle" aria-label="Toggle menu">☰</button>
+  </div>
+</header>
+
+<main>
+  <section class="page-header">
+    <div class="container">
+      <h1>Examples</h1>
+      <p class="page-lead">Copy-paste examples for inventory, CLI commands, cloud storage, and secrets.</p>
+    </div>
+  </section>
+
+  <div class="container">
+    <section>
+      <h2>Inventory YAML</h2>
+      <p>See <code>examples/inventory/hosts.example.yaml</code> in the repo.</p>
+<pre><code class="yaml">hosts:
+  - hostname: linux01.example.com
+    port: 22
+    username: root
+    transport_kind: ssh
+    credential:
+      kind: PrivateKey
+      args:
+        key_data: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5..."
+        passphrase: null
+    groups: [linux, web]
+
+  - hostname: win01.example.com
+    port: 5985
+    username: Administrator
+    transport_kind: winrm
+    credential:
+      kind: Password
+      args: my-windows-password
+    groups: [windows, iis]</code></pre>
+    </section>
+
+    <section>
+      <h2>CLI examples</h2>
+      <div class="feature-grid">
+        <div class="feature-card">
+          <h3>Linux command</h3>
+<pre><code class="bash">remotex exec --host linux01 --user root \
+  --key-file ~/.ssh/id_ed25519 --command "uptime"</code></pre>
+        </div>
+        <div class="feature-card">
+          <h3>Windows command</h3>
+<pre><code class="bash">remotex exec --host win01 --user Administrator \
+  --transport winrm --password '...' \
+  --command "Get-ComputerInfo"</code></pre>
+        </div>
+        <div class="feature-card">
+          <h3>File put (local → remote)</h3>
+<pre><code class="bash">remotex file-put --host linux01 --user root \
+  --key-file ~/.ssh/id_ed25519 \
+  --source ./report.txt --remote-path /tmp/report.txt</code></pre>
+        </div>
+        <div class="feature-card">
+          <h3>File fetch (remote → local)</h3>
+<pre><code class="bash">remotex file-fetch --host linux01 --user root \
+  --key-file ~/.ssh/id_ed25519 \
+  --remote-path /tmp/out.log --destination ./out.log</code></pre>
+        </div>
+        <div class="feature-card">
+          <h3>Azure Blob → remote</h3>
+<pre><code class="bash">remotex file-put --host win01 --user Administrator \
+  --transport winrm --password '...' \
+  --source azblob://acct/container/report.txt?sig=... \
+  --remote-path C:\temp\report.txt</code></pre>
+        </div>
+        <div class="feature-card">
+          <h3>Start web UI</h3>
+<pre><code class="bash">export REMOTEX_MASTER_KEY=$(openssl rand -base64 32)
+cargo run -- server</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Supported file URIs</h2>
+      <table style="width:100%; border-collapse:collapse; margin:12px 0;">
+        <thead>
+          <tr style="text-align:left;">
+            <th style="padding:8px 10px; border-bottom:1px solid var(--line); color:var(--muted); font-size:0.8rem;">Scheme</th>
+            <th style="padding:8px 10px; border-bottom:1px solid var(--line); color:var(--muted); font-size:0.8rem;">Example</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td style="padding:8px 10px; border-bottom:1px solid var(--line);"><code>local</code></td><td style="padding:8px 10px; border-bottom:1px solid var(--line);"><code>./report.txt</code> or <code>/abs/path</code></td></tr>
+          <tr><td style="padding:8px 10px; border-bottom:1px solid var(--line);"><code>azblob</code></td><td style="padding:8px 10px; border-bottom:1px solid var(--line);"><code>azblob://acct/container/blob?sig=...</code></td></tr>
+          <tr><td style="padding:8px 10px; border-bottom:1px solid var(--line);"><code>azfiles</code></td><td style="padding:8px 10px; border-bottom:1px solid var(--line);"><code>azfiles://acct/share/path?sig=...</code></td></tr>
+          <tr><td style="padding:8px 10px; border-bottom:1px solid var(--line);"><code>s3</code></td><td style="padding:8px 10px; border-bottom:1px solid var(--line);"><code>s3://bucket/key?region=us-east-1</code></td></tr>
+          <tr><td style="padding:8px 10px; border-bottom:1px solid var(--line);"><code>https</code></td><td style="padding:8px 10px; border-bottom:1px solid var(--line);"><code>https://presigned-url</code></td></tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+</main>
+
+<footer class="site-footer">
+  <div class="container footer-inner">
+    <p>&copy; 2026 remotex. MIT License.</p>
+  </div>
+</footer>
+
+<script>
+  const toggle = document.querySelector('.nav-toggle');
+  const nav = document.querySelector('.nav');
+  if (toggle && nav) {
+    toggle.addEventListener('click', () => {
+      const open = nav.style.display === 'flex';
+      nav.style.display = open ? 'none' : 'flex';
+      if (!open) nav.style.flexDirection = 'column';
+    });
+  }
+</script>
+
+</body>
+</html>

@@ -1,0 +1,51 @@
+# Example inventory for remotex
+
+hosts:
+  # Linux host over SSH with a private key
+  - hostname: linux01.example.com
+    port: 22
+    username: root
+    transport_kind: ssh
+    credential:
+      kind: PrivateKey
+      args:
+        key_data: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO..."
+        passphrase: null
+    groups: [linux, web]
+
+  # Linux host over SSH with a password (not recommended for production)
+  - hostname: linux02.example.com
+    port: 22
+    username: ubuntu
+    transport_kind: ssh
+    credential:
+      kind: Password
+      args: my-linux-password
+    groups: [linux, db]
+
+  # Windows host over WinRM (HTTP)
+  - hostname: win01.example.com
+    port: 5985
+    username: Administrator
+    transport_kind: winrm
+    credential:
+      kind: Password
+      args: my-windows-password
+    groups: [windows, iis]
+
+  # Windows host over WinRM (HTTPS)
+  - hostname: win02.example.com
+    port: 5986
+    username: Administrator
+    transport_kind: winrm
+    credential:
+      kind: Password
+      args: my-windows-password
+    groups: [windows, ad]
+
+groups:
+  web:
+    - linux01.example.com
+  windows:
+    - win01.example.com
+    - win02.example.com

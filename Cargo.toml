@@ -1,0 +1,50 @@
+[package]
+name = "remotex"
+version = "0.1.0"
+edition = "2024"
+description = "Agentless remote task runner: run commands on Linux (SSH) and Windows (WinRM) hosts from the terminal, with nothing installed on the target machines"
+repository = ""
+
+[dependencies]
+# Async runtime
+tokio = { version = "1", features = ["full", "tracing"] }
+
+# WinRM (WS-Management) client for Windows targets
+winrm-rs = "3"
+
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde_yaml = "0.9"
+
+# CLI
+clap = { version = "4", features = ["derive", "env"] }
+
+# Error handling
+anyhow = "1.0"
+thiserror = "2.0"
+
+# Tracing / logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Async traits
+async-trait = "0.1"
+
+# Temp files for in-memory private keys passed to `ssh -i`
+tempfile = "3"
+
+# HTTP client for cloud-storage sources/destinations (Azure Blob, Azure File
+# Share, AWS S3 via presigned or public URLs)
+reqwest = { version = "0.12", features = ["json"] }
+
+# --- Web backend + UI ---
+axum = "0.7"
+tower-http = { version = "0.5", features = ["fs"] }
+uuid = { version = "1", features = ["v4"] }
+sqlx = { version = "0.7", features = ["runtime-tokio", "sqlite"] }
+aes-gcm = "0.10"
+base64 = "0.22"
+chrono = "0.4"
+
+[workspace]
