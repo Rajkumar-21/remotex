@@ -232,6 +232,14 @@ for (hostname, r) in &result.hosts {
 No target dependencies: nothing is installed, copied, or run on the target
 beyond what the OS already ships (sshd / PowerShell + WinRM).
 
+## Documentation
+
+Full documentation is hosted on GitHub Pages (built with [MkDocs](https://www.mkdocs.org/)):
+
+👉 https://Rajkumar-21.github.io/remotex/
+
+The documentation covers installation, quick start, inventory, transports (SSH & WinRM), secrets management, CLI reference, the web UI, cloud storage, built-in tasks, examples, and the library reference.
+
 ## License
 
 MIT

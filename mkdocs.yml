@@ -1,0 +1,73 @@
+site_name: remotex
+site_description: Agentless remote task runner for Linux and Windows — SSH and WinRM, nothing installed on targets
+site_author: Rajkumar
+repo_url: https://github.com/Rajkumar-21/remotex
+edit_uri: edit/main/docs/
+copyright: Copyright &copy; 2026 Rajkumar
+
+theme:
+  name: material
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.top
+    - search.highlight
+    - search.share
+    - content.code.annotate
+    - content.code.copy
+    - content.action.edit
+    - content.action.view
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - toc:
+      permalink: true
+
+nav:
+  - Home: index.md
+  - Introduction: introduction.md
+  - Installation: installation.md
+  - Quick Start: quickstart.md
+  - Inventory: inventory.md
+  - Transports (SSH & WinRM): transports.md
+  - Secrets Management: secrets.md
+  - CLI Reference: cli-reference.md
+  - Web Server & UI: server-ui.md
+  - Cloud Storage: cloud-storage.md
+  - Built-in Tasks: tasks.md
+  - Examples: examples.md
+  - Library Reference: library.md
+  - FAQ & Troubleshooting: faq.md
+
+plugins:
+  - search
