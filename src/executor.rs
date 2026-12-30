@@ -60,7 +60,26 @@ pub async fn run_command(
 
         handles.push(tokio::spawn(async move {
             let _permit = semaphore.acquire().await.unwrap();
-            let mut transport: Box<dyn Transport> = crate::transport::make_transport(kind);
+            let mut transport: Box<dyn Transport> =
+                match crate::transport::make_transport(kind) {
+                    Ok(t) => t,
+                    Err(e) => {
+                        let mut results = results.lock().await;
+                        results.insert(
+                            host.hostname.clone(),
+                            HostResult {
+                                host: host.hostname.clone(),
+                                transport: kind.to_string(),
+                                success: false,
+                                exit_status: None,
+                                stdout: String::new(),
+                                stderr: String::new(),
+                                error: Some(e.to_string()),
+                            },
+                        );
+                        return;
+                    }
+                };
 
             let result = (async {
                 let credential = host
@@ -151,7 +170,26 @@ async fn run_file(
         let kind = host.transport_kind;
         handles.push(tokio::spawn(async move {
             let _permit = semaphore.acquire().await.unwrap();
-            let mut transport: Box<dyn Transport> = crate::transport::make_transport(kind);
+            let mut transport: Box<dyn Transport> =
+                match crate::transport::make_transport(kind) {
+                    Ok(t) => t,
+                    Err(e) => {
+                        let mut results = results.lock().await;
+                        results.insert(
+                            host.hostname.clone(),
+                            HostResult {
+                                host: host.hostname.clone(),
+                                transport: kind.to_string(),
+                                success: false,
+                                exit_status: None,
+                                stdout: String::new(),
+                                stderr: String::new(),
+                                error: Some(e.to_string()),
+                            },
+                        );
+                        return;
+                    }
+                };
 
             let result = (async {
                 let credential = host

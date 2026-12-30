@@ -13,6 +13,7 @@ use tokio::sync::Mutex;
 use tracing::{error, info, warn};
 
 use crate::executor::{run_command, HostResult, RunResult};
+use crate::transport::Transport;
 use crate::inventory::Host;
 use crate::transport::{FilePut, FileStore, TransportKind};
 use crate::server::db;
@@ -181,7 +182,26 @@ async fn run_script_task(
 
         handles.push(tokio::spawn(async move {
             let _permit = semaphore.acquire().await.unwrap();
-            let mut transport = crate::transport::make_transport(host.transport_kind);
+            let mut transport: Box<dyn Transport> =
+                match crate::transport::make_transport(host.transport_kind) {
+                    Ok(t) => t,
+                    Err(e) => {
+                        let mut results = results.lock().await;
+                        results.insert(
+                            host.hostname.clone(),
+                            HostResult {
+                                host: host.hostname.clone(),
+                                transport: host.transport_kind.to_string(),
+                                success: false,
+                                exit_status: None,
+                                stdout: String::new(),
+                                stderr: String::new(),
+                                error: Some(e.to_string()),
+                            },
+                        );
+                        return;
+                    }
+                };
 
             let result = (async {
                 let credential = host

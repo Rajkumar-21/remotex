@@ -190,9 +190,14 @@ impl std::fmt::Display for TransportKind {
 }
 
 /// Build a boxed `Transport` for the given kind.
-pub fn make_transport(kind: TransportKind) -> Box<dyn Transport> {
+pub fn make_transport(kind: TransportKind) -> Result<Box<dyn Transport>, TransportError> {
     match kind {
-        TransportKind::Ssh => Box::new(crate::ssh::SshTransport::new()),
-        TransportKind::Winrm => Box::new(crate::winrm::WinrmTransport::new()),
+        TransportKind::Ssh => Ok(Box::new(crate::ssh::SshTransport::new())),
+        #[cfg(windows)]
+        TransportKind::Winrm => Ok(Box::new(crate::winrm::WinrmTransport::new())),
+        #[cfg(not(windows))]
+        TransportKind::Winrm => Err(TransportError::Other(
+            "WinRM transport is only available on Windows".into(),
+        )),
     }
 }

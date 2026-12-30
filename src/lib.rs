@@ -22,6 +22,8 @@ pub mod executor;
 pub mod inventory;
 pub mod ssh;
 pub mod transport;
+
+#[cfg(windows)]
 pub mod winrm;
 
 // Web backend + UI (compiled in always; gated behind the `server` CLI subcommand).
