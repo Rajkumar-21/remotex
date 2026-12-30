@@ -55,4 +55,5 @@ winrm-rs = "3"
 opt-level = 3
 lto = true
 codegen-units = 1
-strip = true
+# strip handled per-platform in the release workflow (link.exe on Windows MSVC
+# does not understand `-C link-arg=-s`; the Linux job strips explicitly)
