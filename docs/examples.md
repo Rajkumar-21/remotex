@@ -133,7 +133,7 @@ Open `http://127.0.0.1:3000/` to:
 
 ## Full example inventory
 
-A ready-to-copy example ships at [`examples/inventory/hosts.example.yaml`](../examples/inventory/hosts.example.yaml). Replace the placeholder credential values before use — never commit real passwords or keys.
+A ready-to-copy example ships at [`examples/inventory/hosts.example.yaml`](examples/inventory/hosts.example.yaml). Replace the placeholder credential values before use — never commit real passwords or keys.
 
 ## Next steps
 

@@ -79,7 +79,7 @@ Leave `--group` off to run against every host in the inventory.
 
 ## Example inventory (mixed fleet)
 
-A complete, copy-pasteable example lives at [`examples/inventory/hosts.example.yaml`](../examples/inventory/hosts.example.yaml):
+A complete, copy-pasteable example lives at [`examples/inventory/hosts.example.yaml`](examples/inventory/hosts.example.yaml):
 
 ```yaml
 hosts:
