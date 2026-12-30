@@ -34,10 +34,10 @@ jobs:
         with:
           python-version: "3.x"
 
-      # Install MkDocs + Material theme (pinned for reproducible builds).
+      # Install MkDocs + Material theme.
       - name: Install MkDocs
         run: |
-          pip install mkdocs==1.6.0 mkdocs-material==9.5.16
+          pip install mkdocs mkdocs-material
 
       # Build the static site into the `site/` directory.
       - name: Build MkDocs site
