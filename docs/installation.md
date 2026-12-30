@@ -58,6 +58,69 @@ Add targets with `rustup target add <target>` first.
 - **Control node** — the `remotex` binary only. It wraps the system `ssh`/`scp` clients (Linux/Unix targets) and the `winrm-rs` crate (Windows targets).
 - **Target machines** — **nothing**. remotex never copies itself to the target and leaves no resident process.
 
+## Install from GitHub Releases (no build required)
+
+You can install remotex directly from GitHub Releases without building from source. The [release workflow](.github/workflows/release.yml) builds binaries for Linux and Windows on every tagged release.
+
+### Linux / macOS
+
+```bash
+curl -sSfL https://raw.githubusercontent.com/Rajkumar-21/remotex/main/install.sh | sh
+```
+
+Install a specific version:
+
+```bash
+curl -sSfL https://raw.githubusercontent.com/Rajkumar-21/remotex/main/install.sh | sh -s -- --version v0.1.0
+```
+
+Upgrade to the latest:
+
+```bash
+curl -sSfL https://raw.githubusercontent.com/Rajkumar-21/remotex/main/install.sh | sh -s -- --upgrade
+```
+
+Uninstall:
+
+```bash
+curl -sSfL https://raw.githubusercontent.com/Rajkumar-21/remotex/main/install.sh | sh -s -- --uninstall
+```
+
+The script installs to `/usr/local/bin` (or `~/.local/bin` if that is not writable). Set `REMOTEX_INSTALL_DIR` to override.
+
+### Windows (PowerShell)
+
+```powershell
+irm https://raw.githubusercontent.com/Rajkumar-21/remotex/main/install.ps1 | iex
+```
+
+Install a specific version:
+
+```powershell
+irm https://raw.githubusercontent.com/Rajkumar-21/remotex/main/install.ps1 | iex -- -Version v0.1.0
+```
+
+Upgrade:
+
+```powershell
+irm https://raw.githubusercontent.com/Rajkumar-21/remotex/main/install.ps1 | iex -- -Upgrade
+```
+
+Uninstall:
+
+```powershell
+irm https://raw.githubusercontent.com/Rajkumar-21/remotex/main/install.ps1 | iex -- -Uninstall
+```
+
+The script installs to `%ProgramFiles%\remotex` (or `%LOCALAPPDATA%\remotex` as a fallback).
+
+### Supported targets
+
+| Target | Asset |
+|---|---|
+| Linux x86_64 (static, musl) | `remotex-x86_64-unknown-linux-musl` |
+| Windows x86_64 | `remotex-x86_64-pc-windows-msvc.exe` |
+
 ## Next step
 
-Once built, head to [Quick Start](quickstart.md) to run your first command.
+Once installed, head to [Quick Start](quickstart.md) to run your first command.

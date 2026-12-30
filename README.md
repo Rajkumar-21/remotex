@@ -1,10 +1,10 @@
 # remotex
 
-Agentless remote task runner for Linux and Windows — from your terminal or a
-web UI. **Nothing is installed on the target machines.** No agent, no Python,
-no runtime, nothing copied to the host. The control node drives everything;
-the target is passive (just an SSH daemon on Linux, or the built-in WinRM
-listener on Windows).
+Agentless remote task runner for Linux and Windows — run commands on remote hosts
+from your terminal or a web UI. **Nothing is installed on the target machines.**
+No agent, no Python, no runtime, nothing copied to the host. The control node
+drives everything; the target is passive (just an SSH daemon on Linux, or the
+built-in WinRM listener on Windows).
 
 ```
 remotex exec --host linux01 --user root --key-file ~/.ssh/id_ed25519 --command "uptime"
@@ -29,72 +29,106 @@ engine.
 | Built-in tasks | ping, disk, osinfo | ping, disk, osinfo |
 | Target dependencies | none (sshd already present) | none (WinRM already present) |
 
-## Secrets management — no hard-coded VM credentials
+## Installation
 
-remotex never writes plaintext passwords or private keys to inventory YAML or
-disk. Credentials are supplied in one of three ways — the same envelope
-encryption pattern as Kubernetes Secrets or HashiCorp Vault:
+You can install remotex in three ways: from GitHub Releases (recommended), from
+source, or as a Rust library dependency.
 
-### Method 1 — Runtime CLI flags (ad-hoc, nothing stored)
-
-```bash
-# SSH host, key-based (no password on target)
-remotex exec --host linux01 --user root --key-file ~/.ssh/id_ed25519 --command "uptime"
-
-# Windows host over WinRM, password passed at runtime
-remotex exec --host win01 --user Administrator --transport winrm --password 'SuperSecret123!' --command "Get-ComputerInfo"
-```
-
-### Method 2 — Encrypted database via web UI
-
-Store hosts and credentials in SQLite. Credential payloads are encrypted at
-rest with **AES-256-GCM** using `REMOTEX_MASTER_KEY`. Only the ID and name of
-a credential are ever exposed; plaintext is decrypted in memory at run time
-and discarded after the session closes.
+### Option 1 — Install from GitHub Releases (Linux / macOS)
 
 ```bash
-export REMOTEX_MASTER_KEY=$(openssl rand -base64 32)
-cargo run -- server
+curl -sSfL https://raw.githubusercontent.com/Rajkumar-21/remotex/main/install.sh | sh
 ```
 
-Open `http://127.0.0.1:3000/` to add hosts, credentials, scripts, and run
-tasks through the browser.
+Install a specific version:
 
-### Method 3 — External secret store (Vault / K8s Secrets pattern)
+```bash
+curl -sSfL https://raw.githubusercontent.com/Rajkumar-21/remotex/main/install.sh | sh -s -- --version v0.1.0
+```
 
-The same model integrates with external secret stores: the control node holds
-`REMOTEX_MASTER_KEY` (your root key), the database holds ciphertext (like a
-Kubernetes Secret object), and plaintext is fetched only at run time. To plug
-in Vault, replace `Crypto::from_env()` in `src/main.rs` with a Vault lookup.
+Upgrade to the latest:
 
-`REMOTEX_MASTER_KEY` must decode to exactly 32 bytes. Generate one with
-`openssl rand -base64 32`.
+```bash
+curl -sSfL https://raw.githubusercontent.com/Rajkumar-21/remotex/main/install.sh | sh -s -- --upgrade
+```
+
+Uninstall:
+
+```bash
+curl -sSfL https://raw.githubusercontent.com/Rajkumar-21/remotex/main/install.sh | sh -s -- --uninstall
+```
+
+The script installs to `/usr/local/bin` (or `~/.local/bin` as a fallback).
+
+### Option 2 — Install from GitHub Releases (Windows, PowerShell)
+
+```powershell
+irm https://raw.githubusercontent.com/Rajkumar-21/remotex/main/install.ps1 | iex
+```
+
+Install a specific version:
+
+```powershell
+irm https://raw.githubusercontent.com/Rajkumar-21/remotex/main/install.ps1 | iex -- -Version v0.1.0
+```
+
+Upgrade:
+
+```powershell
+irm https://raw.githubusercontent.com/Rajkumar-21/remotex/main/install.ps1 | iex -- -Upgrade
+```
+
+Uninstall:
+
+```powershell
+irm https://raw.githubusercontent.com/Rajkumar-21/remotex/main/install.ps1 | iex -- -Uninstall
+```
+
+The script installs to `%ProgramFiles%\remotex` (or `%LOCALAPPDATA%\remotex` as
+a fallback).
+
+### Option 3 — Build from source
+
+Requires the Rust toolchain ([rustup](https://rustup.rs/)):
+
+```bash
+git clone https://github.com/Rajkumar-21/remotex.git
+cd remotex
+cargo build --release
+./target/release/remotex --help
+```
+
+### Supported targets
+
+| Target | Asset |
+|---|---|
+| Linux x86_64 (static, musl) | `remotex-x86_64-unknown-linux-musl` |
+| Windows x86_64 | `remotex-x86_64-pc-windows-msvc.exe` |
+
+Binaries are built and attached to GitHub Releases on every `v*` tag by
+`.github/workflows/release.yml`.
 
 ## Quick start
 
-```bash
-cargo build
-./target/debug/remotex --help
-./target/debug/remotex exec --help
-```
-
 ### One Linux host (SSH, key-based auth)
 
+SSH is key-based only — the `ssh` binary cannot take a password on the command
+line.
+
 ```bash
-./target/debug/remotex exec \
+remotex exec \
   --host linux01.example.com \
   --user root \
   --key-file ~/.ssh/id_ed25519 \
   --command "uptime"
 ```
 
-SSH is key-based only — the `ssh` binary cannot take a password on the command
-line.
-
 ### One Windows host (WinRM)
 
+Default ports: 5985 for HTTP, 5986 for HTTPS.
+
 ```bash
-./target/debug/remotex exec \
+remotex exec \
   --host win01.example.com \
   --port 5985 \
   --user Administrator \
@@ -103,12 +137,10 @@ line.
   --command "Get-Process | Select-Object -First 5"
 ```
 
-Default ports: 22 for `ssh`, 5985 for `winrm` (use 5986 for HTTPS).
-
 ### Across an inventory (mixed Linux + Windows)
 
 ```bash
-./target/debug/remotex exec \
+remotex exec \
   --inventory examples/inventory/hosts.example.yaml \
   --group linux \
   --command "uptime"
@@ -148,7 +180,8 @@ Supported source/destination URIs: local path, `azblob://`, `azfiles://`,
 ### Start the web UI
 
 ```bash
-REMOTEX_MASTER_KEY=$(openssl rand -base64 32) cargo run -- server
+export REMOTEX_MASTER_KEY=$(openssl rand -base64 32)
+remotex server
 ```
 
 Then open `http://127.0.0.1:3000/`. The UI lets you manage inventory, stored
@@ -156,7 +189,7 @@ credentials (encrypted at rest), uploaded scripts, and task runs.
 
 ## CLI reference
 
-```text
+```
 remotex exec --host <host> --user <user> --key-file <key> --command <cmd>
 remotex exec --host <host> --user <user> --password <pw> --transport winrm --command <cmd>
 remotex exec --inventory <file.yaml> [--group <group>] --command <cmd>
@@ -191,7 +224,37 @@ remotex server --bind 127.0.0.1:3000 --database remotex.db
 
 Requires `REMOTEX_MASTER_KEY` environment variable for credential encryption.
 
+## Secrets management — no hard-coded VM credentials
+
+remotex never writes plaintext passwords or private keys to inventory YAML or
+disk. Credentials are supplied in one of three ways — the same envelope
+encryption pattern as Kubernetes Secrets or HashiCorp Vault:
+
+### Method 1 — Runtime CLI flags (ad-hoc, nothing stored)
+
+Pass credentials directly on the command line. Nothing is persisted.
+
+### Method 2 — Encrypted database via web UI
+
+Store hosts and credentials in SQLite. Credential payloads are encrypted at
+rest with **AES-256-GCM** using `REMOTEX_MASTER_KEY`. Only the ID and name of
+a credential are ever exposed; plaintext is decrypted in memory at run time
+and discarded after the session closes.
+
+### Method 3 — External secret store (Vault / K8s Secrets pattern)
+
+The same model integrates with external secret stores: the control node holds
+`REMOTEX_MASTER_KEY` (your root key), the database holds ciphertext (like a
+Kubernetes Secret object), and plaintext is fetched only at run time.
+
+See [Secrets Management](https://Rajkumar-21.github.io/remotex/secrets/) for details.
+
 ## As a library (for use in other projects)
+
+```toml
+# Cargo.toml
+remotex = { git = "https://github.com/Rajkumar-21/remotex.git" }
+```
 
 ```rust
 use remotex::{executor, inventory::Host, transport::{Credential, TransportKind}};
@@ -202,6 +265,7 @@ let hosts = vec![Host {
     hostname: "linux01.example.com".into(),
     port: 22,
     username: "root".into(),
+    transport_kind: TransportKind::Ssh,
     credential: Some(Credential::PrivateKey { key_data, passphrase: None }),
     groups: vec!["linux".into()],
 }];
@@ -212,33 +276,13 @@ for (hostname, r) in &result.hosts {
 }
 ```
 
-## How it works
-
-- `Transport` trait — `connect`, `exec_command`, `put_file`, `fetch_file`,
-  `close`. One trait, interchangeable backends.
-- SSH transport (`src/ssh.rs`) — wraps the system `ssh`/`scp` clients via
-  `tokio::process`. Private keys go to a temp file with `-i`. No `libssh2`,
-  no C dependencies.
-- WinRM transport (`src/winrm.rs`) — `winrm-rs` async client over HTTP/HTTPS
-  (5985/5986), running PowerShell on the Windows target (already shipped).
-- `executor::run_command` — one command across an inventory, bounded semaphore
-  concurrency, per-host `HostResult`s. Each host uses its own transport kind
-  (SSH or WinRM), so mixed fleets run in parallel.
-- `inventory::Inventory` — hosts + groups, loadable from YAML.
-- `crypto::Crypto` — AES-256-GCM field-level encryption for credentials at rest.
-- `server` module — Axum HTTP backend + embedded SPA UI for hosts, credentials,
-  scripts, and task runs.
-
-No target dependencies: nothing is installed, copied, or run on the target
-beyond what the OS already ships (sshd / PowerShell + WinRM).
-
 ## Documentation
 
 Full documentation is hosted on GitHub Pages (built with [MkDocs](https://www.mkdocs.org/)):
 
 👉 https://Rajkumar-21.github.io/remotex/
 
-The documentation covers installation, quick start, inventory, transports (SSH & WinRM), secrets management, CLI reference, the web UI, cloud storage, built-in tasks, examples, and the library reference.
+The documentation covers installation, quick start, inventory, transports (SSH & WinRM), secrets management, CLI reference, the web UI, cloud storage, built-in tasks, examples, library reference, and FAQ/troubleshooting.
 
 ## License
 

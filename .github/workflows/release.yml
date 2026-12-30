@@ -1,0 +1,98 @@
+name: Build & Release remotex
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (e.g. v0.1.0)'
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: '-C link-arg=-s'   # strip symbols for smaller binaries
+
+jobs:
+  release:
+    name: Build ${{ matrix.target }} binary
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            asset_name: remotex-x86_64-unknown-linux-musl
+            rust_target: x86_64-unknown-linux-musl
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            asset_name: remotex-x86_64-pc-windows-msvc.exe
+            rust_target: x86_64-pc-windows-msvc
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: stable
+          targets: ${{ matrix.rust_target }}
+
+      - name: Build release binary
+        run: |
+          cargo build --release --target ${{ matrix.rust_target }}
+          echo "BINARY_PATH=target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}" >> $GITHUB_ENV
+
+      - name: Strip binary (Linux only)
+        if: runner.os == 'Linux'
+        run: |
+          strip "${{ env.BINARY_PATH }}" || true
+
+      - name: Determine release tag
+        id: tag
+        run: |
+          if [ -n "${GITHUB_REF:-}" ]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            TAG="${{ github.event.inputs.tag }}"
+          fi
+          if [ -z "$TAG" ]; then
+            echo "No tag specified" >&2
+            exit 1
+          fi
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+
+      - name: Create or update GitHub Release
+        id: release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.tag }}
+          name: remotex ${{ steps.tag.outputs.tag }}
+          body: |
+            ## remotex ${{ steps.tag.outputs.tag }}
+
+            Agentless remote task runner for Linux and Windows.
+
+            ### Install
+
+            **Linux / macOS:**
+            ```bash
+            curl -sSfL https://raw.githubusercontent.com/Rajkumar-21/remotex/main/install.sh | sh
+            ```
+
+            **Windows (PowerShell):**
+            ```powershell
+            irm https://raw.githubusercontent.com/Rajkumar-21/remotex/main/install.ps1 | iex
+            ```
+
+            ### Assets
+            - `${{ matrix.asset_name }}`
+          draft: false
+          prerelease: false
+          files: ${{ env.BINARY_PATH }}
