@@ -16,7 +16,6 @@ on:
 
 permissions:
   contents: write
-  id-token: write   # for provenance / OIDC if needed later
 
 env:
   CARGO_TERM_COLOR: always
@@ -39,11 +38,16 @@ jobs:
             asset_name: remotex-x86_64-pc-windows-msvc.exe
             rust_target: x86_64-pc-windows-msvc
 
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      binary_path: ${{ steps.binary_path.outputs.path }}
+      checksum_file: ${{ steps.checksum_file.outputs.path }}
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0   # needed for changelog generation
+          fetch-depth: 0
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
@@ -52,9 +56,12 @@ jobs:
           targets: ${{ matrix.rust_target }}
 
       - name: Build release binary
+        id: build
         run: |
           cargo build --release --target ${{ matrix.rust_target }}
-          echo "BINARY_PATH=target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}" >> $GITHUB_ENV
+          BINARY_PATH="target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}"
+          echo "BINARY_PATH=${BINARY_PATH}" >> $GITHUB_ENV
+          echo "path=${BINARY_PATH}" >> $GITHUB_OUTPUT
 
       - name: Strip binary (Linux only)
         if: runner.os == 'Linux'
@@ -79,25 +86,58 @@ jobs:
           fi
           echo "tag=$TAG" >> $GITHUB_OUTPUT
 
-      - name: Generate SHA256 checksum
-        id: checksum
+      - name: Generate SHA256 checksum (Linux)
+        if: runner.os == 'Linux'
+        id: checksum_linux
         run: |
-          sha256sum "${{ env.BINARY_PATH }}" > "${{ env.BINARY_PATH }}.sha256"
-          echo "CHECKSUM_FILE=${{ env.BINARY_PATH }}.sha256" >> $GITHUB_ENV
-          cat "${{ env.BINARY_PATH }}.sha256"
+          CHECKSUM_FILE="${{ env.BINARY_PATH }}.sha256"
+          sha256sum "${{ env.BINARY_PATH }}" > "${CHECKSUM_FILE}"
+          echo "path=${CHECKSUM_FILE}" >> $GITHUB_OUTPUT
+          cat "${CHECKSUM_FILE}"
 
-      - name: Create or update GitHub Release (draft)
+      - name: Generate SHA256 checksum (Windows)
+        if: runner.os == 'Windows'
+        id: checksum_windows
+        run: |
+          $checksumFile = "${env:BINARY_PATH}.sha256"
+          $hash = Get-FileHash -Path "${env:BINARY_PATH}" -Algorithm SHA256
+          $hash.Hash + "  *" + (Split-Path -Leaf "${env:BINARY_PATH}") | Out-File -FilePath $checksumFile -Encoding utf8
+          echo "path=$checksumFile" >> $GITHUB_OUTPUT
+          Get-Content $checksumFile
+
+      - name: Set checksum file output
+        id: checksum_file
+        run: |
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            echo "path=${{ steps.checksum_linux.outputs.path }}" >> $GITHUB_OUTPUT
+          else
+            echo "path=${{ steps.checksum_windows.outputs.path }}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Determine draft/publish
+        id: publish_mode
+        run: |
+          # Tag push → draft. workflow_dispatch → respect 'publish' input.
+          if [ "${{ github.event_name }}" = "push" ]; then
+            echo "draft=true" >> $GITHUB_OUTPUT
+          elif [ "${{ github.event.inputs.publish }}" = "true" ]; then
+            echo "draft=false" >> $GITHUB_OUTPUT
+          else
+            echo "draft=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Create or update GitHub Release
         id: release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.tag.outputs.tag }}
           name: remotex ${{ steps.tag.outputs.tag }}
-          draft: ${{ ! github.event.inputs.publish && github.event.inputs.publish != '' || github.event_name != 'push' || true }}
+          draft: ${{ steps.publish_mode.outputs.draft == 'true' }}
           prerelease: false
           generate_release_notes: false
           files: |
             ${{ env.BINARY_PATH }}
-            ${{ env.CHECKSUM_FILE }}
+            ${{ steps.checksum_file.outputs.path }}
           body: |
             ## remotex ${{ steps.tag.outputs.tag }}
 
@@ -118,7 +158,7 @@ jobs:
             ### Verify checksums
 
             ```bash
-            sha256sum -c remotex-x86_64-unknown-linux-musl.sha256
+            sha256sum -c ${{ matrix.asset_name }}.sha256
             ```
 
             ### Assets

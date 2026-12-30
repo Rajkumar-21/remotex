@@ -55,6 +55,7 @@ temp/
 # --- Documentation build (if any) ---
 book/
 mdbook/
+site/
 
 # =============================================================================
 # End of .gitignore

@@ -60,7 +60,7 @@ Add targets with `rustup target add <target>` first.
 
 ## Install from GitHub Releases (no build required)
 
-You can install remotex directly from GitHub Releases without building from source. The [release workflow](.github/workflows/release.yml) builds binaries for Linux and Windows on every tagged release.
+You can install remotex directly from GitHub Releases without building from source. The [release workflow](https://github.com/Rajkumar-21/remotex/actions/workflows/release.yml) builds binaries for Linux and Windows on every tagged release.
 
 ### Linux / macOS
 
