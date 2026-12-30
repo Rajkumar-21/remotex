@@ -32,10 +32,16 @@ jobs:
             target: x86_64-unknown-linux-musl
             asset_name: remotex-x86_64-unknown-linux-musl
             rust_target: x86_64-unknown-linux-musl
+            binary_ext: ""
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             asset_name: remotex-x86_64-pc-windows-msvc.exe
             rust_target: x86_64-pc-windows-msvc
+            binary_ext: .exe
+
+    defaults:
+      run:
+        shell: bash
 
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
@@ -64,7 +70,10 @@ jobs:
         id: build
         run: |
           cargo build --release --target ${{ matrix.rust_target }}
-          BINARY_PATH="target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}"
+          # cargo names the binary after the package ('remotex', '.exe' on Windows),
+          # not after the target triple, so copy it to the asset name.
+          export BINARY_PATH="target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}"
+          cp "target/${{ matrix.rust_target }}/release/remotex${{ matrix.binary_ext }}" "${BINARY_PATH}"
           echo "BINARY_PATH=${BINARY_PATH}" >> $GITHUB_ENV
           echo "path=${BINARY_PATH}" >> $GITHUB_OUTPUT
 
@@ -104,11 +113,10 @@ jobs:
         if: runner.os == 'Windows'
         id: checksum_windows
         run: |
-          $checksumFile = "${env:BINARY_PATH}.sha256"
-          $hash = Get-FileHash -Path "${env:BINARY_PATH}" -Algorithm SHA256
-          $hash.Hash + "  *" + (Split-Path -Leaf "${env:BINARY_PATH}") | Out-File -FilePath $checksumFile -Encoding utf8
-          echo "path=$checksumFile" >> $GITHUB_OUTPUT
-          Get-Content $checksumFile
+          CHECKSUM_FILE="${BINARY_PATH}.sha256"
+          sha256sum "${BINARY_PATH}" > "${CHECKSUM_FILE}"
+          echo "path=${CHECKSUM_FILE}" >> $GITHUB_OUTPUT
+          cat "${CHECKSUM_FILE}"
 
       - name: Set checksum file output
         id: checksum_file
