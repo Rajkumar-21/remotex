@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to release (e.g. v0.1.0)'
+        description: 'Tag to release (e.g. v0.2.0)'
         required: true
       publish:
         description: 'Publish release immediately (otherwise creates draft)'
@@ -21,8 +21,8 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  release:
-    name: Build ${{ matrix.target }} binary
+  build:
+    name: Build ${{ matrix.asset_name }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -49,14 +49,10 @@ jobs:
             rust_target: x86_64-pc-windows-msvc
             binary_ext: .exe
 
-    defaults:
-      run:
-        shell: bash
-
     outputs:
-      tag: ${{ steps.tag.outputs.tag }}
-      binary_path: ${{ steps.binary_path.outputs.path }}
-      checksum_file: ${{ steps.checksum_file.outputs.path }}
+      asset_name: ${{ matrix.asset_name }}
+      binary_path: ${{ steps.build.outputs.binary_path }}
+      checksum_path: ${{ steps.checksum.outputs.checksum_path }}
 
     steps:
       - name: Checkout repository
@@ -82,19 +78,49 @@ jobs:
           cargo build --release --target ${{ matrix.rust_target }}
           # cargo names the binary after the package ('remotex', '.exe' on Windows),
           # not after the target triple, so copy it to the asset name.
-          export BINARY_PATH="target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}"
+          BINARY_PATH="target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}"
           cp "target/${{ matrix.rust_target }}/release/remotex${{ matrix.binary_ext }}" "${BINARY_PATH}"
-          echo "BINARY_PATH=${BINARY_PATH}" >> $GITHUB_ENV
-          echo "path=${BINARY_PATH}" >> $GITHUB_OUTPUT
+          echo "binary_path=${BINARY_PATH}" >> $GITHUB_OUTPUT
 
       - name: Strip binary (Linux only)
         if: runner.os == 'Linux'
         run: |
-          strip "${{ env.BINARY_PATH }}" || true
+          strip "target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}" || true
 
       - name: Verify binary runs
         run: |
-          "${{ env.BINARY_PATH }}" --version
+          "target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}" --version
+
+      - name: Generate SHA256 checksum
+        id: checksum
+        run: |
+          CHECKSUM_FILE="target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}.sha256"
+          sha256sum "target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}" > "${CHECKSUM_FILE}"
+          echo "checksum_path=${CHECKSUM_FILE}" >> $GITHUB_OUTPUT
+          cat "${CHECKSUM_FILE}"
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset_name }}
+          path: target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}
+
+      - name: Upload checksum artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset_name }}.sha256
+          path: target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}.sha256
+
+  release:
+    name: Create GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' || github.event.inputs.tag != ''
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Determine release tag
         id: tag
@@ -110,37 +136,9 @@ jobs:
           fi
           echo "tag=$TAG" >> $GITHUB_OUTPUT
 
-      - name: Generate SHA256 checksum (Linux)
-        if: runner.os == 'Linux'
-        id: checksum_linux
-        run: |
-          CHECKSUM_FILE="${{ env.BINARY_PATH }}.sha256"
-          sha256sum "${{ env.BINARY_PATH }}" > "${CHECKSUM_FILE}"
-          echo "path=${CHECKSUM_FILE}" >> $GITHUB_OUTPUT
-          cat "${CHECKSUM_FILE}"
-
-      - name: Generate SHA256 checksum (Windows)
-        if: runner.os == 'Windows'
-        id: checksum_windows
-        run: |
-          CHECKSUM_FILE="${BINARY_PATH}.sha256"
-          sha256sum "${BINARY_PATH}" > "${CHECKSUM_FILE}"
-          echo "path=${CHECKSUM_FILE}" >> $GITHUB_OUTPUT
-          cat "${CHECKSUM_FILE}"
-
-      - name: Set checksum file output
-        id: checksum_file
-        run: |
-          if [ "${{ runner.os }}" = "Linux" ]; then
-            echo "path=${{ steps.checksum_linux.outputs.path }}" >> $GITHUB_OUTPUT
-          else
-            echo "path=${{ steps.checksum_windows.outputs.path }}" >> $GITHUB_OUTPUT
-          fi
-
       - name: Determine draft/publish
         id: publish_mode
         run: |
-          # Tag push → draft. workflow_dispatch → respect 'publish' input.
           if [ "${{ github.event_name }}" = "push" ]; then
             echo "draft=true" >> $GITHUB_OUTPUT
           elif [ "${{ github.event.inputs.publish }}" = "true" ]; then
@@ -148,6 +146,12 @@ jobs:
           else
             echo "draft=true" >> $GITHUB_OUTPUT
           fi
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
 
       - name: Create or update GitHub Release
         id: release
@@ -159,8 +163,14 @@ jobs:
           prerelease: false
           generate_release_notes: false
           files: |
-            ${{ env.BINARY_PATH }}
-            ${{ steps.checksum_file.outputs.path }}
+            release-assets/remotex-x86_64-unknown-linux-musl
+            release-assets/remotex-x86_64-unknown-linux-musl.sha256
+            release-assets/remotex-x86_64-apple-darwin
+            release-assets/remotex-x86_64-apple-darwin.sha256
+            release-assets/remotex-aarch64-apple-darwin
+            release-assets/remotex-aarch64-apple-darwin.sha256
+            release-assets/remotex-x86_64-pc-windows-msvc.exe
+            release-assets/remotex-x86_64-pc-windows-msvc.exe.sha256
           body: |
             ## remotex ${{ steps.tag.outputs.tag }}
 
@@ -181,10 +191,12 @@ jobs:
             ### Verify checksums
 
             ```bash
-            sha256sum -c ${{ matrix.asset_name }}.sha256
+            sha256sum -c remotex-<platform>.sha256
             ```
 
             ### Assets
 
-            - `${{ matrix.asset_name }}`
-            - `${{ matrix.asset_name }}.sha256`
+            - Linux x86_64 (static musl): `remotex-x86_64-unknown-linux-musl`
+            - macOS x86_64 (Intel): `remotex-x86_64-apple-darwin`
+            - macOS aarch64 (Apple Silicon): `remotex-aarch64-apple-darwin`
+            - Windows x86_64: `remotex-x86_64-pc-windows-msvc.exe`

@@ -58,14 +58,15 @@ git push origin v1.0.0
 Pushing a `v*` tag triggers the **Build & Release** GitHub Actions workflow
 (`.github/workflows/release.yml`), which:
 
-1. Builds release binaries for all supported platforms:
+1. Builds release binaries in parallel for all supported platforms:
    - Linux x86_64 (static musl)
-   - macOS x86_64 (Intel) and macOS aarch64 (Apple Silicon)
+   - macOS x86_64 (Intel)
+   - macOS aarch64 (Apple Silicon)
    - Windows x86_64 (msvc)
 2. Verifies each binary runs (`--version`)
 3. Generates SHA256 checksums for every asset
-4. Creates a **draft** GitHub Release with:
-   - Release notes from the changelog
+4. A single release job then creates a **draft** GitHub Release with:
+   - Release notes
    - Install instructions (Linux/macOS + Windows)
    - Checksum verification commands
    - All binaries + `.sha256` files attached
