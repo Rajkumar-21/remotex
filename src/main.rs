@@ -26,10 +26,22 @@ async fn run(cli: Cli) -> Result<()> {
             group,
             command,
             concurrency,
+            ssh_known_hosts,
+            ssh_no_strict_host_key,
+            winrm_allow_http,
+            winrm_accept_invalid_certs,
+            winrm_ca_cert,
+            winrm_auth_method,
+            winrm_encryption,
         } => {
             let hosts = match (host.as_deref(), inventory.as_deref(), group.as_deref()) {
                 (Some(h), _, _) => {
-                    let config = remotex::cli::connection_config(h, port, &user, password, key_file, transport)?;
+                    let config = remotex::cli::connection_config(
+                        h, port, &user, password, key_file, transport,
+                        ssh_known_hosts, ssh_no_strict_host_key,
+                        winrm_allow_http, winrm_accept_invalid_certs,
+                        winrm_ca_cert, winrm_auth_method, winrm_encryption,
+                    )?;
                     vec![Host {
                         hostname: config.host,
                         port: config.port,
@@ -87,8 +99,20 @@ async fn run(cli: Cli) -> Result<()> {
             transport,
             source,
             remote_path,
+            ssh_known_hosts,
+            ssh_no_strict_host_key,
+            winrm_allow_http,
+            winrm_accept_invalid_certs,
+            winrm_ca_cert,
+            winrm_auth_method,
+            winrm_encryption,
         } => {
-            let config = remotex::cli::connection_config(&host, port, &user, password, key_file, transport)?;
+            let config = remotex::cli::connection_config(
+                &host, port, &user, password, key_file, transport,
+                ssh_known_hosts, ssh_no_strict_host_key,
+                winrm_allow_http, winrm_accept_invalid_certs,
+                winrm_ca_cert, winrm_auth_method, winrm_encryption,
+            )?;
             let source = remotex::cli::parse_file_store(&source)?;
             let put = FilePut { source, remote_path: remote_path.clone() };
             let hosts = vec![Host {
@@ -123,8 +147,20 @@ async fn run(cli: Cli) -> Result<()> {
             transport,
             remote_path,
             destination,
+            ssh_known_hosts,
+            ssh_no_strict_host_key,
+            winrm_allow_http,
+            winrm_accept_invalid_certs,
+            winrm_ca_cert,
+            winrm_auth_method,
+            winrm_encryption,
         } => {
-            let config = remotex::cli::connection_config(&host, port, &user, password, key_file, transport)?;
+            let config = remotex::cli::connection_config(
+                &host, port, &user, password, key_file, transport,
+                ssh_known_hosts, ssh_no_strict_host_key,
+                winrm_allow_http, winrm_accept_invalid_certs,
+                winrm_ca_cert, winrm_auth_method, winrm_encryption,
+            )?;
             let destination = remotex::cli::parse_file_store(&destination)?;
             let fetch = FileFetch { remote_path: remote_path.clone(), destination };
             let hosts = vec![Host {
@@ -154,13 +190,19 @@ async fn run(cli: Cli) -> Result<()> {
             bind,
             database,
             scripts_dir,
+            admin_token,
         } => {
-            run_server(bind, database, scripts_dir).await
+            run_server(bind, database, scripts_dir, admin_token).await
         }
     }
 }
 
-async fn run_server(bind: String, database: String, scripts_dir: String) -> Result<()> {
+async fn run_server(
+    bind: String,
+    database: String,
+    scripts_dir: String,
+    admin_token: Option<String>,
+) -> Result<()> {
     let crypto = remotex::crypto::Crypto::from_env()?;
 
     let db_pool = sqlx::sqlite::SqlitePool::connect(&format!("sqlite:{database}")).await?;
@@ -172,6 +214,7 @@ async fn run_server(bind: String, database: String, scripts_dir: String) -> Resu
         db_pool,
         crypto,
         std::path::PathBuf::from(scripts_dir),
+        admin_token,
     );
 
     let app = remotex::server::app::app(state);

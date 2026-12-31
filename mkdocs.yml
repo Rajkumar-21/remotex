@@ -56,6 +56,7 @@ nav:
   - Quick Start: quickstart.md
   - Inventory: inventory.md
   - Transports (SSH & WinRM): transports.md
+  - Security: security.md
   - Secrets Management: secrets.md
   - CLI Reference: cli-reference.md
   - Web Server & UI: server-ui.md

@@ -8,6 +8,7 @@ use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use thiserror::Error;
+use zeroize::Zeroize;
 
 /// Result of executing a command on a remote host.
 #[derive(Debug, Clone)]
@@ -110,6 +111,18 @@ pub enum Credential {
     PrivateKey { key_data: String, passphrase: Option<String> },
 }
 
+impl Zeroize for Credential {
+    fn zeroize(&mut self) {
+        match self {
+            Credential::Password(p) => p.zeroize(),
+            Credential::PrivateKey { key_data, passphrase } => {
+                key_data.zeroize();
+                passphrase.zeroize();
+            }
+        }
+    }
+}
+
 /// Connection parameters for a single host.
 #[derive(Debug, Clone)]
 pub struct ConnectionConfig {
@@ -125,6 +138,55 @@ pub struct ConnectionConfig {
     /// the remote host (or after they are pulled from it). `None` uses a
     /// `.remotex-staging` folder inside the OS temp directory.
     pub staging_dir: Option<PathBuf>,
+
+    // --- SSH security -------------------------------------------------------
+    /// Path to a `known_hosts` file used to verify SSH host keys. When `None`,
+    /// a default `~/.ssh/remotex_known_hosts` is used.
+    pub ssh_known_hosts: Option<PathBuf>,
+    /// Strictly verify SSH host keys against `known_hosts` (default `true`).
+    /// When `false`, unknown host keys are accepted (insecure, lab-only).
+    pub ssh_strict_host_key_checking: bool,
+
+    // --- WinRM security -----------------------------------------------------
+    /// Require HTTPS (5986) for WinRM. When `true` (default), connecting to
+    /// plaintext port 5985 returns an error unless `--insecure-winrm-http` is
+    /// explicitly passed.
+    pub winrm_require_https: bool,
+    /// Accept invalid / self-signed server certificates (default `false`).
+    /// When `false`, the server certificate must chain to a trusted CA.
+    pub winrm_accept_invalid_certs: bool,
+    /// Optional path to a PEM CA bundle used to verify the WinRM server cert.
+    pub winrm_ca_cert: Option<String>,
+    /// WinRM authentication method: `negotiate` (default, prefers Kerberos),
+    /// `ntlm`, or `basic`.
+    pub winrm_auth_method: WinrmAuthMethod,
+    /// WinRM encryption mode: `request` (default, fail if the server
+    /// downgrades to plaintext) or `never`.
+    pub winrm_encryption: WinrmEncryption,
+}
+
+/// WinRM authentication methods.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, clap::ValueEnum)]
+pub enum WinrmAuthMethod {
+    #[default]
+    #[value(name = "negotiate")]
+    Negotiate,
+    #[value(name = "ntlm")]
+    Ntlm,
+    #[value(name = "basic")]
+    Basic,
+}
+
+/// WinRM encryption modes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, clap::ValueEnum)]
+pub enum WinrmEncryption {
+    /// Require encryption; fail if the server does not encrypt (default).
+    #[default]
+    #[value(name = "request")]
+    Request,
+    /// Allow unencrypted connections (insecure).
+    #[value(name = "never")]
+    Never,
 }
 
 impl Default for ConnectionConfig {
@@ -137,7 +199,33 @@ impl Default for ConnectionConfig {
             connect_timeout_secs: 30,
             command_timeout_secs: 300,
             staging_dir: None,
+            ssh_known_hosts: None,
+            ssh_strict_host_key_checking: true,
+            winrm_require_https: true,
+            winrm_accept_invalid_certs: false,
+            winrm_ca_cert: None,
+            winrm_auth_method: WinrmAuthMethod::Negotiate,
+            winrm_encryption: WinrmEncryption::Request,
         }
+    }
+}
+
+impl Zeroize for ConnectionConfig {
+    fn zeroize(&mut self) {
+        self.host.zeroize();
+        self.username.zeroize();
+        self.credential.zeroize();
+        // staging_dir / ssh_known_hosts are filesystem paths, not secrets.
+        self.winrm_ca_cert.zeroize();
+        // numeric / enum fields carry no secrets, but reset to defaults anyway
+        self.port = 0;
+        self.connect_timeout_secs = 0;
+        self.command_timeout_secs = 0;
+        self.ssh_strict_host_key_checking = true;
+        self.winrm_require_https = true;
+        self.winrm_accept_invalid_certs = false;
+        self.winrm_auth_method = WinrmAuthMethod::Negotiate;
+        self.winrm_encryption = WinrmEncryption::Request;
     }
 }
 

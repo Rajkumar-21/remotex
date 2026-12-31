@@ -8,7 +8,9 @@
 //!   remotex file fetch --host linux01 --user root --key-file ~/.ssh/id_ed25519 --remote-path /tmp/out.log --dest ./out.log
 
 use crate::inventory::Inventory;
-use crate::transport::{ConnectionConfig, Credential, FileStore, TransportKind};
+use crate::transport::{
+    ConnectionConfig, Credential, FileStore, TransportKind, WinrmAuthMethod, WinrmEncryption,
+};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 
@@ -58,6 +60,30 @@ pub enum Commands {
         /// Max concurrent connections.
         #[arg(long, default_value_t = 10)]
         concurrency: usize,
+        /// --- SSH security options ---
+        /// Path to a known_hosts file for SSH host-key verification
+        /// (default: ~/.ssh/remotex_known_hosts).
+        #[arg(long)]
+        ssh_known_hosts: Option<PathBuf>,
+        /// Disable strict SSH host-key checking (insecure; lab only).
+        #[arg(long)]
+        ssh_no_strict_host_key: bool,
+        /// --- WinRM security options ---
+        /// Allow WinRM over plaintext HTTP (port 5985) — insecure.
+        #[arg(long)]
+        winrm_allow_http: bool,
+        /// Accept invalid / self-signed WinRM server certificates — insecure.
+        #[arg(long)]
+        winrm_accept_invalid_certs: bool,
+        /// Path to a PEM CA bundle for verifying the WinRM server certificate.
+        #[arg(long)]
+        winrm_ca_cert: Option<String>,
+        /// WinRM authentication method: negotiate (default), ntlm, or basic.
+        #[arg(long, value_enum, default_value_t = WinrmAuthMethod::Negotiate)]
+        winrm_auth_method: WinrmAuthMethod,
+        /// WinRM encryption mode: request (default, fail if downgraded) or never.
+        #[arg(long, value_enum, default_value_t = WinrmEncryption::Request)]
+        winrm_encryption: WinrmEncryption,
     },
     /// Copy a file from a local path or cloud store to a remote host.
     FilePut {
@@ -89,6 +115,30 @@ pub enum Commands {
         /// Destination path on the remote host.
         #[arg(long)]
         remote_path: String,
+        /// --- SSH security options ---
+        /// Path to a known_hosts file for SSH host-key verification
+        /// (default: ~/.ssh/remotex_known_hosts).
+        #[arg(long)]
+        ssh_known_hosts: Option<PathBuf>,
+        /// Disable strict SSH host-key checking (insecure; lab only).
+        #[arg(long)]
+        ssh_no_strict_host_key: bool,
+        /// --- WinRM security options ---
+        /// Allow WinRM over plaintext HTTP (port 5985) — insecure.
+        #[arg(long)]
+        winrm_allow_http: bool,
+        /// Accept invalid / self-signed WinRM server certificates — insecure.
+        #[arg(long)]
+        winrm_accept_invalid_certs: bool,
+        /// Path to a PEM CA bundle for verifying the WinRM server certificate.
+        #[arg(long)]
+        winrm_ca_cert: Option<String>,
+        /// WinRM authentication method: negotiate (default), ntlm, or basic.
+        #[arg(long, value_enum, default_value_t = WinrmAuthMethod::Negotiate)]
+        winrm_auth_method: WinrmAuthMethod,
+        /// WinRM encryption mode: request (default, fail if downgraded) or never.
+        #[arg(long, value_enum, default_value_t = WinrmEncryption::Request)]
+        winrm_encryption: WinrmEncryption,
     },
     /// Start the web backend + UI for managing inventory, credentials, scripts
     /// and tasks (requires REMOTEX_MASTER_KEY).
@@ -102,6 +152,10 @@ pub enum Commands {
         /// Directory for storing uploaded scripts.
         #[arg(long, default_value = "scripts")]
         scripts_dir: String,
+        /// Require this bearer token on every API request. When unset, the API
+        /// is unauthenticated (insecure; local use only).
+        #[arg(long, env = "REMOTEX_ADMIN_TOKEN")]
+        admin_token: Option<String>,
     },
     /// Copy a file from a remote host to a local path or cloud store.
     FileFetch {
@@ -130,6 +184,30 @@ pub enum Commands {
         /// `--source` on `file put`).
         #[arg(long)]
         destination: String,
+        /// --- SSH security options ---
+        /// Path to a known_hosts file for SSH host-key verification
+        /// (default: ~/.ssh/remotex_known_hosts).
+        #[arg(long)]
+        ssh_known_hosts: Option<PathBuf>,
+        /// Disable strict SSH host-key checking (insecure; lab only).
+        #[arg(long)]
+        ssh_no_strict_host_key: bool,
+        /// --- WinRM security options ---
+        /// Allow WinRM over plaintext HTTP (port 5985) — insecure.
+        #[arg(long)]
+        winrm_allow_http: bool,
+        /// Accept invalid / self-signed WinRM server certificates — insecure.
+        #[arg(long)]
+        winrm_accept_invalid_certs: bool,
+        /// Path to a PEM CA bundle for verifying the WinRM server certificate.
+        #[arg(long)]
+        winrm_ca_cert: Option<String>,
+        /// WinRM authentication method: negotiate (default), ntlm, or basic.
+        #[arg(long, value_enum, default_value_t = WinrmAuthMethod::Negotiate)]
+        winrm_auth_method: WinrmAuthMethod,
+        /// WinRM encryption mode: request (default, fail if downgraded) or never.
+        #[arg(long, value_enum, default_value_t = WinrmEncryption::Request)]
+        winrm_encryption: WinrmEncryption,
     },
 }
 
@@ -141,6 +219,13 @@ pub fn connection_config(
     password: Option<String>,
     key_file: Option<String>,
     transport: TransportKind,
+    ssh_known_hosts: Option<PathBuf>,
+    ssh_no_strict_host_key: bool,
+    winrm_allow_http: bool,
+    winrm_accept_invalid_certs: bool,
+    winrm_ca_cert: Option<String>,
+    winrm_auth_method: WinrmAuthMethod,
+    winrm_encryption: WinrmEncryption,
 ) -> anyhow::Result<ConnectionConfig> {
     let port = match (port, transport) {
         (Some(p), _) => p,
@@ -173,6 +258,13 @@ pub fn connection_config(
         port,
         username: user.to_string(),
         credential,
+        ssh_known_hosts,
+        ssh_strict_host_key_checking: !ssh_no_strict_host_key,
+        winrm_require_https: !winrm_allow_http,
+        winrm_accept_invalid_certs,
+        winrm_ca_cert,
+        winrm_auth_method,
+        winrm_encryption,
         ..Default::default()
     })
 }

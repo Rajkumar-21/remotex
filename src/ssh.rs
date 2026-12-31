@@ -15,6 +15,7 @@ use crate::transport::{CommandOutput, ConnectionConfig, Credential, FileFetch, F
 use async_trait::async_trait;
 use std::fmt;
 use std::io::Write as _;
+use std::path::PathBuf;
 use tokio::process::Command;
 
 pub struct SshTransport {
@@ -41,12 +42,33 @@ impl Default for SshTransport {
     }
 }
 
+/// Default path for the SSH known_hosts file when none is configured.
+fn default_known_hosts() -> PathBuf {
+    if let Ok(home) = std::env::var("HOME") {
+        PathBuf::from(home).join(".ssh").join("remotex_known_hosts")
+    } else {
+        PathBuf::from("/remotex_known_hosts")
+    }
+}
+
 /// Common flags for every `ssh`/`scp` invocation to the target.
 fn ssh_base_cmd(config: &ConnectionConfig) -> Command {
     let mut cmd = Command::new("ssh");
     cmd.arg("-o").arg("BatchMode=yes");
-    cmd.arg("-o").arg("StrictHostKeyChecking=accept-new");
-    cmd.arg("-o").arg("UserKnownHostsFile=/dev/null");
+
+    if config.ssh_strict_host_key_checking {
+        let known_hosts = match &config.ssh_known_hosts {
+            Some(p) => p.clone(),
+            None => default_known_hosts(),
+        };
+        cmd.arg("-o").arg("StrictHostKeyChecking=yes");
+        cmd.arg("-o").arg(format!("UserKnownHostsFile={}", known_hosts.display()));
+    } else {
+        // Insecure: accept any host key. Intended for lab / test only.
+        cmd.arg("-o").arg("StrictHostKeyChecking=accept-new");
+        cmd.arg("-o").arg("UserKnownHostsFile=/dev/null");
+    }
+
     cmd.arg("-o").arg(format!("ConnectTimeout={}", config.connect_timeout_secs));
     cmd.arg("-p").arg(config.port.to_string());
     cmd

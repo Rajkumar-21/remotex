@@ -1,45 +1,37 @@
 # Example inventory for remotex
 #
-# Credential shapes (internally tagged):
-#   credential:
-#     kind: Password
-#     args: changeme                       # WinRM
+# Credentials should NOT be stored inline in inventory YAML. Instead, store
+# them once via the web UI (encrypted at rest with AES-256-GCM) and reference
+# them by `credential_id`. Inline `credential:` blocks are supported for
+# ad-hoc use but are discouraged — plaintext secrets in YAML are a leak risk.
+#
+#   credential_id: "<uuid-from-web-ui>"   # preferred: stored encrypted credential
+#
+# If you must use inline credentials (lab only):
 #   credential:
 #     kind: PrivateKey
 #     args:
-#       key_data: "ssh-ed25519 AAAA..."    # SSH key-based auth
+#       key_data: "ssh-ed25519 AAAA..."   # SSH key-based auth
 #       passphrase: null
 #
 hosts:
   - hostname: linux01.example.com
     port: 22
     username: root
-    credential:
-      kind: PrivateKey
-      args:
-        key_data: "ssh-ed25519 AAAA..."
-        passphrase: null
+    credential_id: ""   # set to a stored credential id from the web UI
     groups: [linux]
   - hostname: linux02.example.com
     port: 22
     username: deploy
-    credential:
-      kind: PrivateKey
-      args:
-        key_data: "ssh-ed25519 AAAA..."
-        passphrase: null
+    credential_id: ""   # set to a stored credential id from the web UI
     groups: [linux, web]
   - hostname: win01.example.com
-    port: 5985
+    port: 5986
     username: Administrator
-    credential:
-      kind: Password
-      args: changeme
+    credential_id: ""   # set to a stored credential id from the web UI
     groups: [windows]
   - hostname: win02.example.com
     port: 5986
     username: Administrator
-    credential:
-      kind: Password
-      args: changeme
+    credential_id: ""   # set to a stored credential id from the web UI
     groups: [windows]

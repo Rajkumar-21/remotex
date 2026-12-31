@@ -11,6 +11,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 use tracing::{error, info, warn};
+use uuid::Uuid;
 
 use crate::executor::{run_command, HostResult, RunResult};
 use crate::transport::Transport;
@@ -64,26 +65,29 @@ impl From<&db::StoredTaskRun> for TaskRunSummary {
     }
 }
 
-/// List all task runs.
+/// List all task runs (results decrypted in memory).
 pub async fn list_task_runs(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<TaskRunSummary>>, StatusCode> {
-    let rows = db::list_task_runs(&state.db).await.map_err(|e| {
-        error!("list task runs failed: {e}");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
+    let rows =
+        db::list_task_runs(&state.db, &state.crypto).await.map_err(|e| {
+            error!("list task runs failed: {e}");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
     Ok(Json(rows.into_iter().map(|r| TaskRunSummary::from(&r)).collect()))
 }
 
-/// Get one task run.
+/// Get one task run (result decrypted in memory).
 pub async fn get_task_run(
     Path(id): Path<String>,
     State(state): State<AppState>,
 ) -> Result<Json<TaskRunSummary>, StatusCode> {
-    let row = db::get_task_run(&state.db, &id).await.map_err(|e| {
-        error!("get task run failed: {e}");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
+    let row = db::get_task_run(&state.db, &state.crypto, &id)
+        .await
+        .map_err(|e| {
+            error!("get task run failed: {e}");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
     let r = row.ok_or(StatusCode::NOT_FOUND)?;
     Ok(Json(TaskRunSummary::from(&r)))
 }
@@ -217,9 +221,16 @@ async fn run_script_task(
                 };
                 transport.connect(config).await?;
 
+                // Unpredictable per-run remote path to avoid temp-file races on
+                // the target (C5). A local NamedTempFile is also created for the
+                // upload source; both are cleaned up after execution.
+                let suffix = Uuid::new_v4().to_string();
                 let (remote_path, runner) = match host.transport_kind {
-                    TransportKind::Ssh => ("/tmp/remotex-script.sh".to_string(), "bash".to_string()),
-                    TransportKind::Winrm => ("$env:TEMP\\remotex-script.ps1".to_string(), "powershell -File".to_string()),
+                    TransportKind::Ssh => (format!("/tmp/remotex-script-{suffix}.sh"), "bash".to_string()),
+                    TransportKind::Winrm => (
+                        format!("$env:TEMP\\remotex-script-{suffix}.ps1"),
+                        "powershell -File".to_string(),
+                    ),
                 };
 
                 let mut local_tmp = tempfile::NamedTempFile::new()?;
@@ -321,6 +332,7 @@ pub async fn run_builtin(
             let result_json_clone = result_json.clone();
             db::update_task_run(
                 &state.db,
+                &state.crypto,
                 &record.id,
                 "completed",
                 Some(result_json),
@@ -347,6 +359,7 @@ pub async fn run_builtin(
         Err(e) => {
             db::update_task_run(
                 &state.db,
+                &state.crypto,
                 &record.id,
                 "failed",
                 Some(e.to_string()),
@@ -365,10 +378,11 @@ pub async fn run_script(
     State(state): State<AppState>,
     Json(req): Json<RunScriptRequest>,
 ) -> Result<Json<TaskRunSummary>, StatusCode> {
-    let scripts = db::list_scripts(&state.db).await.map_err(|e| {
-        error!("list scripts failed: {e}");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
+    let scripts =
+        db::list_scripts(&state.db, &state.crypto).await.map_err(|e| {
+            error!("list scripts failed: {e}");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?;
     let script = scripts.into_iter().find(|s| s.id == req.script_id).ok_or(StatusCode::NOT_FOUND)?;
 
     let hosts = db::resolve_hosts(&state.db, &state.crypto, &req.target_hosts)
@@ -404,6 +418,7 @@ pub async fn run_script(
             let result_json_clone = result_json.clone();
             db::update_task_run(
                 &state.db,
+                &state.crypto,
                 &record.id,
                 "completed",
                 Some(result_json),
@@ -430,6 +445,7 @@ pub async fn run_script(
         Err(e) => {
             db::update_task_run(
                 &state.db,
+                &state.crypto,
                 &record.id,
                 "failed",
                 Some(e.to_string()),

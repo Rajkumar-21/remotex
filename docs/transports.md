@@ -25,7 +25,12 @@ The control node wraps the system `ssh` and `scp` clients via `tokio::process`. 
 ### How it works
 
 - The private key is written to a temporary file and passed via `ssh -i`.
-- `BatchMode=yes`, `StrictHostKeyChecking=accept-new`, and `UserKnownHostsFile=/dev/null` are set for unattended operation.
+- `BatchMode=yes` is set for unattended operation.
+- **Host-key verification is strict by default:** `StrictHostKeyChecking=yes`
+  with a `known_hosts` file (`~/.ssh/remotex_known_hosts` by default). Unknown
+  hosts are rejected — enroll a host's key out of band (e.g. `ssh-keyscan`) and
+  verify its fingerprint before connecting.
+- Use `--ssh-no-strict-host-key` to disable verification (insecure; lab only).
 - Commands run over a single `ssh` invocation; files transfer over `scp`.
 - No `libssh2`, no C dependencies, nothing installed on the target.
 
@@ -49,26 +54,33 @@ Uses [`winrm-rs`](https://docs.rs/winrm-rs) — an async WinRM/WS-Management cli
 |---|---|
 | Protocol | WinRM / WS-Management |
 | Default port | 5985 (HTTP) / 5986 (HTTPS) |
-| Authentication | Password (NTLMv2) |
+| Authentication | Password (Negotiate/Kerberos preferred, NTLM, or Basic) |
 | Shell | PowerShell |
 | Client | `winrm-rs` |
 
 ### How it works
 
-- `Credential::Password` maps to WinRM password auth (NTLM over HTTP/HTTPS).
+- `Credential::Password` maps to WinRM password auth.
 - `Credential::PrivateKey` is rejected — WinRM does not use SSH keys.
-- `accept_invalid_certs = true` allows self-signed/internal-CA listeners in lab environments (pin or trust the CA in production).
+- **HTTPS (5986) is required by default.** Plaintext HTTP (5985) is refused —
+  use `--winrm-allow-http` to permit it (insecure).
+- **Server certificates are validated by default.** Self-signed/invalid certs
+  are rejected — supply a CA bundle with `--winrm-ca-cert` or use
+  `--winrm-accept-invalid-certs` (insecure).
+- Encryption is `request` mode by default: remotex fails if the server
+  downgrades to plaintext. Use `--winrm-encryption never` to allow it
+  (insecure).
+- Authentication defaults to `negotiate` (Kerberos-preferred). Use
+  `--winrm-auth-method ntlm` or `basic` when required.
 - Commands run via `run_powershell`; files upload/download via WinRM streaming.
 
 ### Example
 
 ```bash
 remotex exec --host win01 --user Administrator \
-  --transport winrm --password 'SuperSecret123!' \
+  --transport winrm --port 5986 --password 'SuperSecret123!' \
   --command "Get-ComputerInfo"
 ```
-
-To use HTTPS, set `--port 5986`.
 
 ## Connection timeouts
 

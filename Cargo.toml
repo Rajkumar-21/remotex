@@ -30,6 +30,8 @@ async-trait = "0.1"
 
 # Temp files for in-memory private keys passed to `ssh -i`
 tempfile = "3"
+# Zeroize secrets in memory after use
+zeroize = "1"
 
 # HTTP client for cloud-storage sources/destinations (Azure Blob, Azure File
 # Share, AWS S3 via presigned or public URLs)

@@ -103,6 +103,8 @@ cargo build --release
 | Target | Asset |
 |---|---|
 | Linux x86_64 (static, musl) | `remotex-x86_64-unknown-linux-musl` |
+| macOS x86_64 (Intel) | `remotex-x86_64-apple-darwin` |
+| macOS aarch64 (Apple Silicon) | `remotex-aarch64-apple-darwin` |
 | Windows x86_64 | `remotex-x86_64-pc-windows-msvc.exe` |
 
 Binaries are built and attached to GitHub Releases on every `v*` tag by
@@ -248,6 +250,53 @@ The same model integrates with external secret stores: the control node holds
 Kubernetes Secret object), and plaintext is fetched only at run time.
 
 See [Secrets Management](https://Rajkumar-21.github.io/remotex/secrets/) for details.
+
+## Security
+
+remotex is designed to be secure by default. The following protections are
+enabled unless you explicitly opt out:
+
+### Wire encryption
+
+- **SSH (Linux/macOS/Unix targets):** The system `ssh` client encrypts the
+  session. Host keys are verified against a `known_hosts` file
+  (`~/.ssh/remotex_known_hosts` by default) using strict host-key checking.
+  Unknown hosts are rejected unless you pass `--ssh-no-strict-host-key`.
+- **WinRM (Windows targets):** HTTPS (port 5986) is required by default.
+  Plaintext HTTP (5985) is refused unless you pass `--winrm-allow-http`.
+  Server certificates are validated against a trusted CA; self-signed certs
+  are rejected unless you pass `--winrm-accept-invalid-certs` (or supply a CA
+  bundle with `--winrm-ca-cert`). Authentication defaults to Negotiate
+  (Kerberos-preferred) with encryption required.
+
+### Control-node security
+
+- **Web UI/API:** The server listens on `127.0.0.1:3000` by default. Set
+  `REMOTEX_ADMIN_TOKEN` (or `--admin-token`) to require a bearer token on every
+  API request. Without a token the API is unauthenticated — only bind to
+  localhost.
+- **Credentials at rest:** Stored credentials are encrypted with AES-256-GCM
+  (random nonce per value), bound to their database row so ciphertext cannot be
+  swapped between rows.
+- **Secrets in memory:** Credentials are zeroized after use.
+- **Script temp files:** Scripts written to targets use unpredictable per-run
+  paths to avoid temp-file races.
+
+### CLI security flags
+
+| Flag | Transport | Default | Purpose |
+|------|-----------|---------|---------|
+| `--ssh-known-hosts PATH` | SSH | `~/.ssh/remotex_known_hosts` | known_hosts file for host-key verification |
+| `--ssh-no-strict-host-key` | SSH | off | Accept any host key (insecure; lab only) |
+| `--winrm-allow-http` | WinRM | off | Allow plaintext HTTP (5985) (insecure) |
+| `--winrm-accept-invalid-certs` | WinRM | off | Accept self-signed/invalid server certs (insecure) |
+| `--winrm-ca-cert PATH` | WinRM | none | CA bundle for verifying the server certificate |
+| `--winrm-auth-method` | WinRM | `negotiate` | `negotiate`, `ntlm`, or `basic` |
+| `--winrm-encryption` | WinRM | `request` | `request` (require encryption) or `never` |
+| `--admin-token TOKEN` | Server | none | Bearer token required on every API request |
+
+See [Security](https://Rajkumar-21.github.io/remotex/security/) for the full
+security review, threat model, and hardening checklist.
 
 ## As a library (for use in other projects)
 

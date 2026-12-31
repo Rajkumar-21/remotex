@@ -1,6 +1,10 @@
 //! Axum router + embedded UI.
 
 use axum::{
+    body::Body,
+    extract::Request,
+    http::{header, StatusCode},
+    middleware::{self, Next},
     routing::{get, post, delete},
     Router,
 };
@@ -15,8 +19,13 @@ use crate::server::handlers::{
 use crate::server::state::AppState;
 
 /// Build the axum application with API routes and the embedded UI.
+///
+/// When `state.admin_token` is set, every API request must carry an
+/// `Authorization: Bearer <token>` header. The UI pages themselves remain
+/// unauthenticated (they call the API, which is where enforcement happens).
 pub fn app(state: AppState) -> Router {
-    Router::new()
+    // API routes — protected by auth middleware when a token is configured.
+    let api = Router::new()
         // API: credentials
         .route("/api/credentials", get(cred_handlers::list).post(cred_handlers::create))
         .route(
@@ -35,6 +44,30 @@ pub fn app(state: AppState) -> Router {
         .route("/api/tasks/script", post(task_handlers::run_script))
         .route("/api/tasks", get(task_handlers::list_task_runs))
         .route("/api/tasks/:id", get(task_handlers::get_task_run))
+        .with_state(state.clone());
+
+    let api = if let Some(token) = state.admin_token.clone() {
+        api.layer(middleware::from_fn(move |request: Request<Body>, next: Next| {
+            let token = token.clone();
+            async move {
+                let Some(value) = request.headers().get(header::AUTHORIZATION) else {
+                    return Err(StatusCode::UNAUTHORIZED);
+                };
+                let Ok(value) = value.to_str() else {
+                    return Err(StatusCode::UNAUTHORIZED);
+                };
+                if value != format!("Bearer {token}") {
+                    return Err(StatusCode::UNAUTHORIZED);
+                }
+                Ok(next.run(request).await)
+            }
+        }))
+    } else {
+        api
+    };
+
+    Router::new()
+        .merge(api)
         // UI
         .route("/", get(ui_root))
         .route("/ui.js", get(ui_js))

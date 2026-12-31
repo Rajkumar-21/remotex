@@ -43,11 +43,11 @@ pub struct ScriptDetail {
     pub created_at: String,
 }
 
-/// List all stored scripts.
+/// List all stored scripts (content decrypted in memory, omitted from list).
 pub async fn list(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<ScriptSummary>>, StatusCode> {
-    let rows = db::list_scripts(&state.db).await.map_err(|e| {
+    let rows = db::list_scripts(&state.db, &state.crypto).await.map_err(|e| {
         error!("list scripts failed: {e}");
         StatusCode::INTERNAL_SERVER_ERROR
     })?;
@@ -63,18 +63,17 @@ pub async fn list(
     Ok(Json(out))
 }
 
-/// Get a single script including its content.
+/// Get a single script including its content (decrypted in memory).
 pub async fn get(
     Path(id): Path<String>,
     State(state): State<AppState>,
 ) -> Result<Json<ScriptDetail>, StatusCode> {
-    let rows = db::list_scripts(&state.db).await.map_err(|e| {
-        error!("get script failed: {e}");
-        StatusCode::INTERNAL_SERVER_ERROR
-    })?;
-    let row = rows
-        .into_iter()
-        .find(|r| r.id == id)
+    let row = db::get_script(&state.db, &state.crypto, &id)
+        .await
+        .map_err(|e| {
+            error!("get script failed: {e}");
+            StatusCode::INTERNAL_SERVER_ERROR
+        })?
         .ok_or(StatusCode::NOT_FOUND)?;
     Ok(Json(ScriptDetail {
         id: row.id,
@@ -85,17 +84,18 @@ pub async fn get(
     }))
 }
 
-/// Create a new stored script.
+/// Create a new stored script (content encrypted at rest).
 pub async fn create(
     State(state): State<AppState>,
     Json(req): Json<CreateScriptRequest>,
 ) -> Result<Json<ScriptSummary>, StatusCode> {
-    let stored = db::insert_script(&state.db, &req.name, &req.content, &req.language)
-        .await
-        .map_err(|e| {
-            error!("insert script failed: {e}");
-            StatusCode::INTERNAL_SERVER_ERROR
-        })?;
+    let stored =
+        db::insert_script(&state.db, &state.crypto, &req.name, &req.content, &req.language)
+            .await
+            .map_err(|e| {
+                error!("insert script failed: {e}");
+                StatusCode::INTERNAL_SERVER_ERROR
+            })?;
 
     info!("created script {} ({})", stored.name, stored.id);
     Ok(Json(ScriptSummary {

@@ -126,7 +126,7 @@ pub async fn migrate(pool: &SqlitePool) -> Result<()> {
     Ok(())
 }
 
-/// Insert a credential, encrypting its args.
+/// Insert a credential, encrypting its args bound to the credential id (AAD).
 pub async fn insert_credential(
     pool: &SqlitePool,
     crypto: &Crypto,
@@ -140,7 +140,8 @@ pub async fn insert_credential(
             serde_json::to_string(&serde_json::json!({"key_data": key_data, "passphrase": passphrase}))?
         }
     };
-    let encrypted_args = crypto.encrypt(&args_json)?;
+    // Bind ciphertext to the credential id so rows cannot be swapped.
+    let encrypted_args = crypto.encrypt_with_aad(&args_json, id.as_bytes())?;
     let now = Utc::now().to_rfc3339();
     let kind = match credential {
         Credential::Password(_) => "Password",
@@ -183,7 +184,7 @@ pub async fn decrypt_credential(pool: &SqlitePool, crypto: &Crypto, id: &str) ->
         return Ok(None);
     };
 
-    let decrypted = crypto.decrypt(&encrypted_args)?;
+    let decrypted = crypto.decrypt_with_aad(&encrypted_args, id.as_bytes())?;
     let credential: Credential = match kind.as_str() {
         "Password" => {
             let v: serde_json::Value = serde_json::from_str(&decrypted)?;
@@ -200,6 +201,42 @@ pub async fn decrypt_credential(pool: &SqlitePool, crypto: &Crypto, id: &str) ->
     };
     tracing::debug!("decrypted credential {name} ({id})");
     Ok(Some(credential))
+}
+
+/// Encrypt a task run result at rest, bound to the task run id (AAD).
+pub async fn encrypt_task_result(
+    crypto: &Crypto,
+    task_id: &str,
+    result: &str,
+) -> Result<String> {
+    crypto.encrypt_with_aad(result, task_id.as_bytes())
+}
+
+/// Decrypt a task run result at rest, bound to the task run id (AAD).
+pub async fn decrypt_task_result(
+    crypto: &Crypto,
+    task_id: &str,
+    encrypted: &str,
+) -> Result<String> {
+    crypto.decrypt_with_aad(encrypted, task_id.as_bytes())
+}
+
+/// Encrypt a script content at rest, bound to the script id (AAD).
+pub async fn encrypt_script_content(
+    crypto: &Crypto,
+    script_id: &str,
+    content: &str,
+) -> Result<String> {
+    crypto.encrypt_with_aad(content, script_id.as_bytes())
+}
+
+/// Decrypt a script content at rest, bound to the script id (AAD).
+pub async fn decrypt_script_content(
+    crypto: &Crypto,
+    script_id: &str,
+    encrypted: &str,
+) -> Result<String> {
+    crypto.decrypt_with_aad(encrypted, script_id.as_bytes())
 }
 
 /// List all credentials (without secrets).
@@ -285,15 +322,17 @@ pub async fn delete_host(pool: &SqlitePool, id: &str) -> Result<()> {
     Ok(())
 }
 
-/// Insert a script.
+/// Insert a script, encrypting its content at rest bound to the script id (AAD).
 pub async fn insert_script(
     pool: &SqlitePool,
+    crypto: &Crypto,
     name: &str,
     content: &str,
     language: &str,
 ) -> Result<StoredScript> {
     let id = Uuid::new_v4().to_string();
     let now = Utc::now().to_rfc3339();
+    let encrypted = crypto.encrypt_with_aad(content, id.as_bytes())?;
 
     sqlx::query(
         r#"
@@ -303,7 +342,7 @@ pub async fn insert_script(
     )
     .bind(&id)
     .bind(name)
-    .bind(content)
+    .bind(&encrypted)
     .bind(language)
     .bind(&now)
     .execute(pool)
@@ -318,13 +357,41 @@ pub async fn insert_script(
     })
 }
 
-/// List all scripts.
-pub async fn list_scripts(pool: &SqlitePool) -> Result<Vec<StoredScript>> {
+/// List all scripts (content decrypted in memory).
+pub async fn list_scripts(
+    pool: &SqlitePool,
+    crypto: &Crypto,
+) -> Result<Vec<StoredScript>> {
     let rows: Vec<StoredScript> =
         sqlx::query_as("SELECT id, name, content, language, created_at FROM scripts ORDER BY created_at DESC")
             .fetch_all(pool)
             .await?;
-    Ok(rows)
+    let mut out = Vec::new();
+    for mut r in rows {
+        let decrypted = crypto.decrypt_with_aad(&r.content, r.id.as_bytes())?;
+        r.content = decrypted;
+        out.push(r);
+    }
+    Ok(out)
+}
+
+/// Get one script by id (content decrypted in memory).
+pub async fn get_script(
+    pool: &SqlitePool,
+    crypto: &Crypto,
+    id: &str,
+) -> Result<Option<StoredScript>> {
+    let row: Option<StoredScript> =
+        sqlx::query_as("SELECT id, name, content, language, created_at FROM scripts WHERE id = ?1")
+            .bind(id)
+            .fetch_optional(pool)
+            .await?;
+    let mut r = match row {
+        Some(r) => r,
+        None => return Ok(None),
+    };
+    r.content = crypto.decrypt_with_aad(&r.content, r.id.as_bytes())?;
+    Ok(Some(r))
 }
 
 /// Delete a script.
@@ -379,14 +446,20 @@ pub async fn insert_task_run(
     })
 }
 
-/// Update a task run's status and result.
+/// Update a task run's status and result, encrypting the result at rest bound
+/// to the task run id (AAD).
 pub async fn update_task_run(
     pool: &SqlitePool,
+    crypto: &Crypto,
     id: &str,
     status: &str,
     result: Option<String>,
     completed_at: Option<String>,
 ) -> Result<()> {
+    let encrypted_result = result
+        .map(|r| crypto.encrypt_with_aad(&r, id.as_bytes()))
+        .transpose()?;
+
     sqlx::query(
         r#"
         UPDATE task_runs
@@ -395,7 +468,7 @@ pub async fn update_task_run(
         "#,
     )
     .bind(status)
-    .bind(result)
+    .bind(encrypted_result)
     .bind(completed_at)
     .bind(id)
     .execute(pool)
@@ -403,22 +476,41 @@ pub async fn update_task_run(
     Ok(())
 }
 
-/// List all task runs.
-pub async fn list_task_runs(pool: &SqlitePool) -> Result<Vec<StoredTaskRun>> {
+/// List all task runs (results decrypted in memory).
+pub async fn list_task_runs(
+    pool: &SqlitePool,
+    crypto: &Crypto,
+) -> Result<Vec<StoredTaskRun>> {
     let rows: Vec<StoredTaskRun> =
         sqlx::query_as("SELECT id, task_type, command, script_id, target_hosts, status, result, created_at, completed_at FROM task_runs ORDER BY created_at DESC")
             .fetch_all(pool)
             .await?;
-    Ok(rows)
+    let mut out = Vec::new();
+    for mut r in rows {
+        if let Some(ref mut enc) = r.result {
+            *enc = crypto.decrypt_with_aad(enc, r.id.as_bytes())?;
+        }
+        out.push(r);
+    }
+    Ok(out)
 }
 
-/// Get one task run.
-pub async fn get_task_run(pool: &SqlitePool, id: &str) -> Result<Option<StoredTaskRun>> {
-    let row: Option<StoredTaskRun> =
+/// Get one task run (result decrypted in memory).
+pub async fn get_task_run(
+    pool: &SqlitePool,
+    crypto: &Crypto,
+    id: &str,
+) -> Result<Option<StoredTaskRun>> {
+    let mut row: Option<StoredTaskRun> =
         sqlx::query_as("SELECT id, task_type, command, script_id, target_hosts, status, result, created_at, completed_at FROM task_runs WHERE id = ?1")
             .bind(id)
             .fetch_optional(pool)
             .await?;
+    if let Some(ref mut r) = row {
+        if let Some(ref mut enc) = r.result {
+            *enc = crypto.decrypt_with_aad(enc, r.id.as_bytes())?;
+        }
+    }
     Ok(row)
 }
 

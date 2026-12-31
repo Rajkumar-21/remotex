@@ -10,7 +10,7 @@
 //! This transport maps our [`Credential::Password`] to WinRM password auth;
 //! [`Credential::PrivateKey`] is rejected because WinRM does not use SSH keys.
 
-use crate::transport::{CommandOutput, ConnectionConfig, Credential, FileFetch, FilePut, Transport, TransportError, TransportResult};
+use crate::transport::{CommandOutput, ConnectionConfig, Credential, FileFetch, FilePut, Transport, TransportError, TransportResult, WinrmAuthMethod, WinrmEncryption};
 use async_trait::async_trait;
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -59,6 +59,16 @@ impl Transport for WinrmTransport {
     }
 
     async fn connect(&mut self, config: ConnectionConfig) -> TransportResult<()> {
+        // Require HTTPS by default: refuse plaintext WinRM HTTP (5985) unless
+        // the operator explicitly opts in with winrm_require_https = false.
+        if config.winrm_require_https && config.port == 5985 {
+            return Err(TransportError::Connect(
+                "WinRM over plaintext HTTP (port 5985) is disabled by default. \
+                 Use port 5986 (HTTPS), or set winrm_require_https=false to allow HTTP (insecure)."
+                    .into(),
+            ));
+        }
+
         let use_tls = config.port == 5986;
         let mut winrm_config = if use_tls {
             WinrmConfig::https()
@@ -66,11 +76,22 @@ impl Transport for WinrmTransport {
             WinrmConfig::http()
         };
         winrm_config.port = Some(config.port);
-        // accept_invalid_certs lets self-signed/internal-CA listeners work in
-        // test/lab environments. Pin or trust the CA in production.
-        winrm_config.accept_invalid_certs = true;
-        winrm_config.auth_method = AuthMethod::Ntlm;
-        winrm_config.encryption = EncryptionMode::Auto;
+
+        // Certificate verification: reject invalid certs by default.
+        winrm_config.accept_invalid_certs = config.winrm_accept_invalid_certs;
+
+        // Authentication method: Negotiate (Kerberos-preferred) by default.
+        winrm_config.auth_method = match config.winrm_auth_method {
+            WinrmAuthMethod::Negotiate => AuthMethod::Negotiate,
+            WinrmAuthMethod::Ntlm => AuthMethod::Ntlm,
+            WinrmAuthMethod::Basic => AuthMethod::Basic,
+        };
+
+        // Encryption: Request by default (fail if server downgrades to plaintext).
+        winrm_config.encryption = match config.winrm_encryption {
+            WinrmEncryption::Request => EncryptionMode::Request,
+            WinrmEncryption::Never => EncryptionMode::Never,
+        };
 
         let password = password_of(&config.credential)?;
         let credentials =
