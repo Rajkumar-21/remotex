@@ -73,6 +73,7 @@ jobs:
 
       - name: Build release binary
         id: build
+        shell: bash
         run: |
           cargo build --release --target ${{ matrix.rust_target }}
           # cargo names the binary after the package ('remotex', '.exe' on Windows),
@@ -87,6 +88,7 @@ jobs:
           strip "target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}" || true
 
       - name: Verify binary runs
+        shell: bash
         run: |
           "target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}" --version
 
