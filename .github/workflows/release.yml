@@ -52,7 +52,6 @@ jobs:
     outputs:
       asset_name: ${{ matrix.asset_name }}
       binary_path: ${{ steps.build.outputs.binary_path }}
-      checksum_path: ${{ steps.checksum.outputs.checksum_path }}
 
     steps:
       - name: Checkout repository
@@ -91,13 +90,34 @@ jobs:
         run: |
           "target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}" --version
 
-      - name: Generate SHA256 checksum
-        id: checksum
+      - name: Generate SHA256 checksum (Linux)
+        if: runner.os == 'Linux'
+        id: checksum-linux
         run: |
           CHECKSUM_FILE="target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}.sha256"
           sha256sum "target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}" > "${CHECKSUM_FILE}"
           echo "checksum_path=${CHECKSUM_FILE}" >> $GITHUB_OUTPUT
           cat "${CHECKSUM_FILE}"
+
+      - name: Generate SHA256 checksum (macOS)
+        if: runner.os == 'macOS'
+        id: checksum-macos
+        run: |
+          CHECKSUM_FILE="target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}.sha256"
+          shasum -a 256 "target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}" > "${CHECKSUM_FILE}"
+          echo "checksum_path=${CHECKSUM_FILE}" >> $GITHUB_OUTPUT
+          cat "${CHECKSUM_FILE}"
+
+      - name: Generate SHA256 checksum (Windows)
+        if: runner.os == 'Windows'
+        id: checksum-windows
+        shell: pwsh
+        run: |
+          $checksumFile = "target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}.sha256"
+          $hash = Get-FileHash -Algorithm SHA256 "target/${{ matrix.rust_target }}/release/${{ matrix.asset_name }}"
+          "$($hash.Hash)  $($hash.Path)" | Out-File -FilePath $checksumFile -Encoding utf8
+          echo "checksum_path=$checksumFile" >> $env:GITHUB_OUTPUT
+          Get-Content $checksumFile
 
       - name: Upload binary artifact
         uses: actions/upload-artifact@v4
